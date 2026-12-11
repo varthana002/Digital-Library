@@ -1,0 +1,144 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* White Theme (Default) & Dark Theme surfaces */
+.vellum-paper-bg {
+  background-color: #ffffff;
+  background-image: radial-gradient(rgba(22, 22, 26, 0.03) 1px, transparent 0);
+  background-size: 22px 22px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html.dark body {
+  background-color: #0d1017;
+  color: #f3f4f6;
+}
+
+html.dark .vellum-paper-bg {
+  background-color: #0d1017;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0);
+  color: #f3f4f6;
+}
+
+/* Global Dark Theme surface & text harmonization */
+html.dark .bg-white,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70,
+html.dark .bg-white\/60,
+html.dark .bg-white\/50 {
+  background-color: #161b26 !important;
+}
+
+html.dark .bg-vellum-50,
+html.dark .bg-vellum-50\/90,
+html.dark .bg-vellum-50\/50,
+html.dark .bg-vellum-100,
+html.dark .bg-vellum-100\/90,
+html.dark .bg-vellum-100\/80,
+html.dark .bg-vellum-200,
+html.dark .bg-vellum-200\/80 {
+  background-color: #1c2230 !important;
+}
+
+html.dark .border-vellum-300,
+html.dark .border-vellum-300\/90,
+html.dark .border-vellum-300\/80,
+html.dark .border-vellum-200,
+html.dark .border-vellum-400 {
+  border-color: #2b3346 !important;
+}
+
+html.dark .text-ink-900,
+html.dark .text-ink-800 {
+  color: #f3f4f6 !important;
+}
+
+html.dark .text-ink-700,
+html.dark .text-ink-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-ink-500,
+html.dark .text-ink-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #121620 !important;
+  color: #f3f4f6 !important;
+  border-color: #30394e !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Book spine 3D realism */
+.book-spine-shadow {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(0, 0, 0, 0.28) 7%,
+    rgba(255, 255, 255, 0.12) 11%,
+    rgba(0, 0, 0, 0.06) 15%,
+    transparent 24%
+  );
+}
+
+.book-perspective {
+  perspective: 1100px;
+}
+
+.book-3d-hover {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+  transform-style: preserve-3d;
+}
+
+.group:hover .book-3d-hover {
+  transform: rotateY(-8deg) translateY(-4px);
+}
+
+/* Reader page flip animation */
+@keyframes pageFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-turn-enter {
+  animation: pageFadeSlide 0.24s ease-out;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(108, 108, 117, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(108, 108, 117, 0.45);
+}

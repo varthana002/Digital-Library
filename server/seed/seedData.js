@@ -14,6 +14,7 @@ const seedIfEmpty = async ({ forceReset = false } = {}) => {
 
   let books;
   if (forceReset || existingBooksCount === 0) {
+    await Book.collection.dropIndexes().catch(() => {});
     await Book.syncIndexes();
     const seedBooks = getSeedBooks();
     books = await Book.insertMany(seedBooks);

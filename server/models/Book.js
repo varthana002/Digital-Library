@@ -157,7 +157,10 @@ bookSchema.virtual('pageCount').get(function () {
   return this.pages ? this.pages.length : 0;
 });
 
-bookSchema.index({ title: 'text', subtitle: 'text', author: 'text', description: 'text', tags: 'text' });
+bookSchema.index(
+  { title: 'text', subtitle: 'text', author: 'text', description: 'text', tags: 'text' },
+  { default_language: 'english', language_override: 'textIndexLanguage' }
+);
 bookSchema.index({ viewCount: -1 });
 bookSchema.index({ category: 1 });
 

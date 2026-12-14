@@ -14,6 +14,7 @@ const seedIfEmpty = async ({ forceReset = false } = {}) => {
 
   let books;
   if (forceReset || existingBooksCount === 0) {
+    await Book.syncIndexes();
     const seedBooks = getSeedBooks();
     books = await Book.insertMany(seedBooks);
     console.log(`Seeded ${books.length} books (each with 10+ readable pages).`);

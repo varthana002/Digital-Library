@@ -48,12 +48,39 @@ app.get('/', (req, res) => {
   });
 });
 
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'Vellum Digital Library API',
-    timestamp: new Date().toISOString(),
-  });
+let seedPromise = null;
+const ensureReady = async () => {
+  await connectDB();
+  if (!seedPromise) {
+    seedPromise = seedIfEmpty().catch((err) => {
+      seedPromise = null;
+      throw err;
+    });
+  }
+  await seedPromise;
+};
+
+app.get('/api/health', async (req, res, next) => {
+  try {
+    await ensureReady();
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      service: 'Vellum Digital Library API',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use('/api', async (req, res, next) => {
+  try {
+    await ensureReady();
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use('/api/auth', authRoutes);
@@ -68,17 +95,20 @@ app.use((err, req, res, next) => {
   });
 });
 
-const startServer = async () => {
-  try {
-    await connectDB();
-    await seedIfEmpty();
-    app.listen(PORT, () => {
-      console.log(`Vellum Digital Library Server running on http://localhost:${PORT}`);
-    });
-  } catch (error) {
-    console.error('Failed to start server:', error.message);
-    process.exit(1);
-  }
-};
+if (!process.env.VERCEL && require.main === module) {
+  const startServer = async () => {
+    try {
+      await ensureReady();
+      app.listen(PORT, () => {
+        console.log(`Vellum Digital Library Server running on http://localhost:${PORT}`);
+      });
+    } catch (error) {
+      console.error('Failed to start server:', error.message);
+      process.exit(1);
+    }
+  };
 
-startServer();
+  startServer();
+}
+
+module.exports = app;

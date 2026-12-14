@@ -33,3 +33,31 @@ A modern, editorial **Digital Library** built with **MongoDB, Express.js, React,
 ## Demo Reader Account
 - **Email**: `reader@vellum.io`
 - **Password**: `Reader@123`
+
+## Cloud Deployment (Render Backend + Vercel Frontend)
+
+### 1. Database (MongoDB Atlas)
+1. Create a free MongoDB Atlas cluster and copy your connection string (`MONGODB_URI`).
+2. Allow network access (`0.0.0.0/0` in Atlas Network Access) so Render can connect.
+
+### 2. Backend on Render
+- Connect this GitHub repo in Render (you can use the root `render.yaml` Blueprint or create a **Web Service** manually):
+  - **Root Directory**: `server`
+  - **Build Command**: `npm install`
+  - **Start Command**: `npm start`
+  - **Health Check Path**: `/api/health`
+- **Environment Variables**:
+  - `MONGODB_URI`: Your MongoDB Atlas URI
+  - `JWT_SECRET`: Any strong random string
+  - `CLIENT_URL`: Your Vercel URL (e.g. `https://your-app.vercel.app`)
+  - `ALLOW_VERCEL_PREVIEWS`: `true`
+
+### 3. Frontend on Vercel
+- Import this GitHub repo in Vercel:
+  - **Root Directory**: `client`
+  - **Framework Preset**: `Vite`
+  - **Build Command**: `npm run build`
+  - **Output Directory**: `dist`
+- **Environment Variable**:
+  - `VITE_API_URL`: Your Render backend URL (e.g. `https://your-api.onrender.com/api`)
+- After Vercel gives you the live URL, set `CLIENT_URL` on Render to that Vercel URL and redeploy if needed.

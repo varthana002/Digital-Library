@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { BookOpen, Mail, Lock, User, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import BrandLogo from '../components/BrandLogo';
 
 const LoginPage = () => {
   const { login, register } = useAuth();
@@ -58,12 +59,7 @@ const LoginPage = () => {
       <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-vellum-300 bg-white shadow-2xl md:grid-cols-12">
         {/* Editorial Left Panel */}
         <div className="hidden md:flex md:col-span-5 flex-col justify-between bg-ink-900 p-8 text-vellum-50">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-terracotta-500 text-white">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <span className="font-display text-xl font-bold text-white">Vellum</span>
-          </div>
+          <BrandLogo size="md" onDark />
 
           <div className="space-y-4">
             <p className="font-display text-3xl font-semibold leading-snug text-white">

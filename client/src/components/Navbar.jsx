@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
-  BookOpen,
   Library,
   TrendingUp,
   Bookmark,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import BrandLogo from './BrandLogo';
 
 const Navbar = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -47,18 +47,8 @@ const Navbar = () => {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
           {/* Brand */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink-900 text-gold-500 shadow-sm group-hover:bg-terracotta-500 group-hover:text-white transition-colors">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div className="leading-none">
-              <span className="font-display text-xl font-bold tracking-tight text-ink-900">
-                Vellum
-              </span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-500">
-                Digital Library
-              </span>
-            </div>
+          <Link to="/" className="shrink-0">
+            <BrandLogo size="md" />
           </Link>
 
           {/* Desktop Navigation Modules */}

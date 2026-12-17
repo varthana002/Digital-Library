@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="vellumBg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#111318" />
+    </linearGradient>
+    <linearGradient id="vellumGold" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2CC82" />
+      <stop offset="100%" stop-color="#C88B32" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#vellumBg)" />
+  <rect x="4.5" y="4.5" width="55" height="55" rx="14.5" stroke="url(#vellumGold)" stroke-opacity="0.38" stroke-width="1.5" />
+  <!-- Left open page -->
+  <path
+    d="M15 20.5C15 18.8431 16.3431 17.5 18 17.5H27.5C29.9853 17.5 32 19.5147 32 22V45.5C32 43.8431 30.6569 42.5 29 42.5H17C15.8954 42.5 15 41.6046 15 40.5V20.5Z"
+    fill="#FFFDF9"
+  />
+  <!-- Right open page -->
+  <path
+    d="M49 20.5C49 18.8431 47.6569 17.5 46 17.5H36.5C34.0147 17.5 32 19.5147 32 22V45.5C32 43.8431 33.3431 42.5 35 42.5H47C48.1046 42.5 49 41.6046 49 40.5V20.5Z"
+    fill="#F5EFE6"
+  />
+  <!-- Page lines -->
+  <path d="M19 24.5H27.5M19 29.5H27.5M19 34.5H25.5" stroke="#1E293B" stroke-opacity="0.28" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M36.5 24.5H45M36.5 29.5H45M36.5 34.5H42.5" stroke="#1E293B" stroke-opacity="0.24" stroke-width="1.8" stroke-linecap="round" />
+  <!-- Terracotta bookmark ribbon -->
+  <path d="M38 17.5H43.5V30L40.75 27.6L38 30V17.5Z" fill="#C85A32" />
+  <!-- Center gold spine -->
+  <path d="M32 21V46.5" stroke="url(#vellumGold)" stroke-width="2" stroke-linecap="round" />
+  <!-- Subtle V crest accent -->
+  <path d="M23.5 47.5L32 52.5L40.5 47.5" stroke="url(#vellumGold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

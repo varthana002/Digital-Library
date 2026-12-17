@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Eye, Star, BookOpen, Heart, Lock, CheckCircle2 } from 'lucide-react';
 import BookCover3D from './BookCover3D';
+import DownloadPdfButton from './DownloadPdfButton';
 
 const formatViews = (num = 0) => {
   if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
@@ -53,7 +54,7 @@ const BookCard = ({
               </span>
               <span className="inline-flex items-center gap-1 text-ink-500">
                 <Eye className="h-3.5 w-3.5 text-terracotta-500" />
-                {book.viewCount?.toLocaleString()} views
+                {(book.viewCount || 0).toLocaleString()} views
               </span>
               <span className="inline-flex items-center gap-1 text-ink-500">
                 <Star className="h-3.5 w-3.5 fill-gold-500 text-gold-500" />
@@ -102,17 +103,26 @@ const BookCard = ({
                   Buy ₹{book.price} (GPay)
                 </button>
               ) : (
-                <Link
-                  to={`/read/${book._id}`}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition-colors ${
-                    !book.isPaid
-                      ? 'bg-sage-600 hover:bg-sage-700'
-                      : 'bg-ink-900 hover:bg-terracotta-500'
-                  }`}
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  {!book.isPaid ? 'Read Free' : 'Open Reader'}
-                </Link>
+                <>
+                  <DownloadPdfButton
+                    bookId={book._id}
+                    label="PDF"
+                    title="Download book PDF"
+                    onPaymentRequired={onRequestBook}
+                    className="rounded-full border border-vellum-300 bg-white px-3.5 py-2 text-xs font-semibold text-ink-800 hover:border-terracotta-500 hover:text-terracotta-600"
+                  />
+                  <Link
+                    to={`/read/${book._id}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition-colors ${
+                      !book.isPaid
+                        ? 'bg-sage-600 hover:bg-sage-700'
+                        : 'bg-ink-900 hover:bg-terracotta-500'
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    {!book.isPaid ? 'Read Free' : 'Open Reader'}
+                  </Link>
+                </>
               )}
             </div>
           </div>
@@ -176,16 +186,25 @@ const BookCard = ({
               Buy ₹{book.price}
             </button>
           ) : (
-            <Link
-              to={`/read/${book._id}`}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                !book.isPaid
-                  ? 'bg-sage-600 text-white hover:bg-sage-700'
-                  : 'bg-vellum-200 text-ink-900 group-hover:bg-ink-900 group-hover:text-white'
-              }`}
-            >
-              {!book.isPaid ? `Read Free (${book.pageCount || 10}p)` : `Read (${book.pageCount || 10}p)`}
-            </Link>
+            <div className="flex items-center gap-1.5">
+              <DownloadPdfButton
+                bookId={book._id}
+                iconOnly
+                title="Download book PDF"
+                onPaymentRequired={onRequestBook}
+                className="rounded-full border border-vellum-300 bg-white p-1.5 text-ink-700 hover:border-terracotta-500 hover:text-terracotta-600"
+              />
+              <Link
+                to={`/read/${book._id}`}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                  !book.isPaid
+                    ? 'bg-sage-600 text-white hover:bg-sage-700'
+                    : 'bg-vellum-200 text-ink-900 group-hover:bg-ink-900 group-hover:text-white'
+                }`}
+              >
+                {!book.isPaid ? `Read Free (${book.pageCount || 10}p)` : `Read (${book.pageCount || 10}p)`}
+              </Link>
+            </div>
           )}
         </div>
       </div>

@@ -25,6 +25,7 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import BookRequestPayModal from '../components/BookRequestPayModal';
+import DownloadPdfButton from '../components/DownloadPdfButton';
 
 const READER_THEMES = {
   ivory: {
@@ -112,8 +113,9 @@ const ReaderPage = () => {
       setHighlights(data.readerState?.highlights || []);
 
       const urlPage = parseInt(searchParams.get('page'), 10);
+      const pageTotal = data.book?.pages?.length || 1;
       const initialPage =
-        urlPage >= 1 && urlPage <= data.book.pages.length
+        urlPage >= 1 && urlPage <= pageTotal
           ? urlPage
           : data.readerState?.currentPage || 1;
       setCurrentPage(initialPage);
@@ -281,9 +283,9 @@ const ReaderPage = () => {
     );
   }
 
-  const leftPage = book.pages[currentPage - 1];
+  const leftPage = book.pages?.[currentPage - 1];
   const rightPage =
-    spreadMode === 'double' && currentPage < totalPages ? book.pages[currentPage] : null;
+    spreadMode === 'double' && currentPage < totalPages ? book.pages?.[currentPage] : null;
   const isCurrentBookmarked = bookmarks.includes(currentPage);
   const progressPercent = Math.round((currentPage / totalPages) * 100);
 
@@ -440,7 +442,7 @@ const ReaderPage = () => {
                 <span>•</span>
                 <span className="inline-flex items-center gap-1 shrink-0">
                   <Eye className="h-3 w-3 text-terracotta-500" />
-                  {book.viewCount?.toLocaleString()} views
+                  {(book.viewCount || 0).toLocaleString()} views
                 </span>
               </div>
             </div>
@@ -465,6 +467,21 @@ const ReaderPage = () => {
                 <CheckCircle2 className="h-3 w-3" /> Owned
               </span>
             )}
+            <DownloadPdfButton
+              book={hasAccess ? book : null}
+              bookId={book._id}
+              label="PDF"
+              title={
+                hasAccess
+                  ? 'Download full book as PDF'
+                  : `Unlock ₹${book.price} via GPay to download PDF`
+              }
+              onPaymentRequired={() => {
+                setPayModalStep('decision');
+                setPayModalOpen(true);
+              }}
+              className="rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-black/10"
+            />
             <button
               onClick={() => setActiveDrawer(activeDrawer === 'toc' ? null : 'toc')}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${

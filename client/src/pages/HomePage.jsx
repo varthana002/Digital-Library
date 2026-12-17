@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import BookCover3D from '../components/BookCover3D';
 import BookCard from '../components/BookCard';
 import BookRequestPayModal from '../components/BookRequestPayModal';
+import DownloadPdfButton from '../components/DownloadPdfButton';
 
 const HomePage = () => {
   const { user, isAuthenticated, toggleFavoriteLocal } = useAuth();
@@ -174,7 +175,7 @@ const HomePage = () => {
                       <TrendingUp className="h-3.5 w-3.5" />
                       #1 Most Viewed Right Now
                     </span>
-                    <span>{spotlightBook.viewCount?.toLocaleString()} reads</span>
+                    <span>{(spotlightBook.viewCount || 0).toLocaleString()} reads</span>
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-center gap-6">
@@ -208,6 +209,16 @@ const HomePage = () => {
                         >
                           View Top 10
                         </Link>
+                        {(!spotlightBook.isPaid ||
+                          (user?.purchasedBooks || []).includes(spotlightBook._id)) && (
+                          <DownloadPdfButton
+                            bookId={spotlightBook._id}
+                            label="PDF"
+                            title="Download book PDF"
+                            onPaymentRequired={setRequestedBook}
+                            className="rounded-full border border-vellum-300 bg-white px-3.5 py-2 text-xs font-semibold text-ink-800 hover:border-terracotta-500 hover:text-terracotta-600"
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -396,7 +407,7 @@ const HomePage = () => {
                       </span>
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-600">
                         <Eye className="h-3.5 w-3.5" />
-                        {book.viewCount.toLocaleString()}
+                        {(book.viewCount || 0).toLocaleString()}
                       </span>
                     </div>
                     <h4 className="font-display text-sm font-bold text-ink-900 line-clamp-2 group-hover:text-terracotta-600">

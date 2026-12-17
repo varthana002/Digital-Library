@@ -7,10 +7,35 @@ const orderSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    userName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    userEmail: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     book: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Book',
       required: true,
+    },
+    bookTitle: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    bookAuthor: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    bookCategory: {
+      type: String,
+      trim: true,
+      default: '',
     },
     orderRef: {
       type: String,

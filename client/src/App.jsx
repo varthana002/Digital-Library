@@ -10,6 +10,7 @@ import ReaderPage from './pages/ReaderPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import MyShelfPage from './pages/MyShelfPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 
 const AppShell = () => {
   const location = useLocation();
@@ -27,6 +28,7 @@ const AppShell = () => {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/my-shelf" element={<MyShelfPage />} />
+          <Route path="/admin" element={<AdminDashboardPage />} />
         </Routes>
       </div>
       {!isReaderRoute && <Footer />}

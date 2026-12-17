@@ -74,6 +74,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '#C85A32',
     },
+    role: {
+      type: String,
+      enum: ['reader', 'admin'],
+      default: 'reader',
+    },
     favoriteBooks: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -86,6 +91,28 @@ const userSchema = new mongoose.Schema(
         ref: 'Book',
       },
     ],
+    purchasedBookDetails: {
+      type: [
+        {
+          book: { type: mongoose.Schema.Types.ObjectId, ref: 'Book' },
+          title: { type: String, trim: true },
+          author: { type: String, trim: true },
+          category: { type: String, trim: true },
+          price: { type: Number, default: 0 },
+          orderRef: { type: String, trim: true },
+          purchasedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    lastLoginAt: {
+      type: Date,
+      default: Date.now,
+    },
+    loginCount: {
+      type: Number,
+      default: 1,
+    },
     readingHistory: {
       type: [readingEntrySchema],
       default: [],

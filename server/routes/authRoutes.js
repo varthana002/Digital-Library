@@ -12,8 +12,12 @@ const sanitizeUser = (user) => ({
   email: user.email,
   bio: user.bio,
   avatarColor: user.avatarColor,
+  role: user.role || 'reader',
   favoriteBooks: (user.favoriteBooks || []).map((id) => id.toString()),
   purchasedBooks: (user.purchasedBooks || []).map((id) => id.toString()),
+  purchasedBookDetails: user.purchasedBookDetails || [],
+  lastLoginAt: user.lastLoginAt,
+  loginCount: user.loginCount || 1,
   readingHistoryCount: user.readingHistory ? user.readingHistory.length : 0,
   createdAt: user.createdAt,
 });
@@ -77,6 +81,10 @@ router.post('/login', async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
+
+    user.lastLoginAt = new Date();
+    user.loginCount = (user.loginCount || 0) + 1;
+    await user.save();
 
     const token = generateToken(user._id);
     res.json({

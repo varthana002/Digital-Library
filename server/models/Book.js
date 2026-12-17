@@ -132,6 +132,23 @@ const bookSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    purchaseCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    purchasedBy: {
+      type: [
+        {
+          user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          userName: { type: String, trim: true },
+          userEmail: { type: String, trim: true },
+          amount: { type: Number, default: 0 },
+          purchasedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     addedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

@@ -65,8 +65,15 @@ router.get('/shelf', protect, async (req, res) => {
       });
 
     res.json({
+      reader: {
+        name: user.name,
+        email: user.email,
+        lastLoginAt: user.lastLoginAt,
+        loginCount: user.loginCount || 1,
+      },
       favorites,
       purchasedBooks,
+      purchasedBookDetails: user.purchasedBookDetails || [],
       orders: paidOrders,
       readingHistory,
     });

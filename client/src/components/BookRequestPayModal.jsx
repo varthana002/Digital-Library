@@ -22,6 +22,7 @@ import {
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import BookCover3D from './BookCover3D';
+import DownloadPdfButton from './DownloadPdfButton';
 
 const GooglePayLogo = () => (
   <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 shadow-sm border border-slate-200">
@@ -95,7 +96,7 @@ const BookRequestPayModal = ({
   initialStep = 'decision',
   hidePreviewButton = false,
 }) => {
-  const { isAuthenticated, user, login, markBookPurchasedLocal } = useAuth();
+  const { isAuthenticated, user, login, register, markBookPurchasedLocal } = useAuth();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(initialStep); // 'decision' | 'gpay' | 'success'
@@ -107,6 +108,9 @@ const BookRequestPayModal = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const [quickName, setQuickName] = useState('');
+  const [quickEmail, setQuickEmail] = useState('');
+  const [quickPassword, setQuickPassword] = useState('');
 
   // Scanner state
   const [cameraActive, setCameraActive] = useState(false);
@@ -227,6 +231,26 @@ const BookRequestPayModal = ({
       onPurchased?.(book, data.order);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not confirm GPay payment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleQuickRegisterAndLoadOrder = async (e) => {
+    e.preventDefault();
+    if (!quickName.trim() || !quickEmail.trim() || quickPassword.length < 6) {
+      setError('Enter your name, email, and a password (min 6 characters).');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await register({ name: quickName.trim(), email: quickEmail.trim(), password: quickPassword });
+      const { data } = await api.post('/payments/create-order', { bookId: book._id });
+      setOrderData(data);
+      setQrDataUrl(CUSTOM_QR_IMAGE);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not create reader account right now.');
     } finally {
       setLoading(false);
     }
@@ -520,6 +544,11 @@ const BookRequestPayModal = ({
                   <p className="font-display text-base font-semibold truncate max-w-[240px]">
                     {book.title}
                   </p>
+                  {isAuthenticated && user?.name && (
+                    <p className="mt-0.5 text-[11px] text-emerald-300 font-semibold">
+                      Ordering as: {user.name} ({user.email})
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   <span className="block text-[11px] text-vellum-400">Total</span>
@@ -644,18 +673,49 @@ const BookRequestPayModal = ({
 
                   {/* Confirm GPay UPI Payment */}
                   {!isAuthenticated && (
-                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3">
                       <p className="text-xs font-semibold text-amber-900">
-                        Sign in to link this GPay purchase to your personal library shelf:
+                        Enter your name & details so this book order is saved under your name:
                       </p>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          value={quickName}
+                          onChange={(e) => setQuickName(e.target.value)}
+                          placeholder="Your Name"
+                          className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-ink-900 focus:outline-none"
+                        />
+                        <input
+                          type="email"
+                          value={quickEmail}
+                          onChange={(e) => setQuickEmail(e.target.value)}
+                          placeholder="Email"
+                          className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-ink-900 focus:outline-none"
+                        />
+                        <input
+                          type="password"
+                          value={quickPassword}
+                          onChange={(e) => setQuickPassword(e.target.value)}
+                          placeholder="Password (6+)"
+                          className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-ink-900 focus:outline-none"
+                        />
+                      </div>
                       <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={handleQuickRegisterAndLoadOrder}
+                          disabled={loading}
+                          className="rounded-full bg-terracotta-500 px-4 py-1.5 text-xs font-bold text-white hover:bg-terracotta-600 transition-colors"
+                        >
+                          Sign In With My Name & Order
+                        </button>
                         <button
                           type="button"
                           onClick={handleDemoSignInAndLoadOrder}
                           disabled={loading}
-                          className="rounded-full bg-ink-900 px-4 py-1.5 text-xs font-bold text-white hover:bg-terracotta-500 transition-colors"
+                          className="rounded-full bg-ink-900 px-4 py-1.5 text-xs font-bold text-white hover:bg-ink-700 transition-colors"
                         >
-                          1-Click Demo Reader Sign In
+                          Demo Reader
                         </button>
                         <button
                           type="button"
@@ -665,7 +725,7 @@ const BookRequestPayModal = ({
                           }}
                           className="rounded-full border border-vellum-300 bg-white px-4 py-1.5 text-xs font-semibold text-ink-800"
                         >
-                          Go to Login Page
+                          Existing User Login
                         </button>
                       </div>
                     </div>
@@ -906,6 +966,18 @@ const BookRequestPayModal = ({
 
               <div className="rounded-2xl border border-vellum-300 bg-white p-4 text-left text-xs space-y-2">
                 <div className="flex justify-between">
+                  <span className="text-ink-500">Ordered By</span>
+                  <span className="font-bold text-ink-900">
+                    {receipt?.userName || user?.name}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-ink-500">Book Title</span>
+                  <span className="font-semibold text-ink-900 truncate max-w-[220px]">
+                    {receipt?.bookTitle || book.title}
+                  </span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-ink-500">Amount Paid</span>
                   <span className="font-bold text-ink-900">₹{receipt?.amount || book.price}</span>
                 </div>
@@ -923,13 +995,21 @@ const BookRequestPayModal = ({
                 </div>
               </div>
 
-              <button
-                onClick={handleOpenUnlockedBook}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-ink-900 px-6 py-3 text-sm font-semibold text-white hover:bg-terracotta-500 transition-colors"
-              >
-                <BookOpen className="h-4 w-4" />
-                Open All {book.pageCount || 10} Pages Now
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  onClick={handleOpenUnlockedBook}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-ink-900 px-6 py-3 text-sm font-semibold text-white hover:bg-terracotta-500 transition-colors"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  Open All {book.pageCount || 10} Pages Now
+                </button>
+                <DownloadPdfButton
+                  bookId={book._id}
+                  label="Download PDF"
+                  title="Download unlocked book as PDF"
+                  className="rounded-full border border-vellum-300 bg-white px-5 py-3 text-sm font-semibold text-ink-900 hover:border-terracotta-500 hover:text-terracotta-600"
+                />
+              </div>
             </div>
           )}
         </div>

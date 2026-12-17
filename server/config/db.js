@@ -1,4 +1,8 @@
+const dns = require('dns');
 const mongoose = require('mongoose');
+
+// Use Google Public DNS so MongoDB Atlas SRV lookups succeed reliably on Windows
+dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 let cached = global.__vellumMongoose;
 if (!cached) {

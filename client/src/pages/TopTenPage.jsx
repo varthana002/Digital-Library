@@ -5,6 +5,7 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import BookCover3D from '../components/BookCover3D';
 import BookRequestPayModal from '../components/BookRequestPayModal';
+import DownloadPdfButton from '../components/DownloadPdfButton';
 
 const medalStyles = {
   1: {
@@ -114,7 +115,7 @@ const TopTenPage = () => {
             <div className="mt-10 grid gap-6 md:grid-cols-3">
               {podiumBooks.map((book) => {
                 const style = medalStyles[book.rank] || medalStyles[3];
-                const barWidth = Math.max(18, Math.round((book.viewCount / maxViews) * 100));
+                const barWidth = Math.max(18, Math.round(((book.viewCount || 0) / maxViews) * 100));
 
                 return (
                   <div
@@ -129,7 +130,7 @@ const TopTenPage = () => {
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-ink-700">
                           <Eye className="h-3.5 w-3.5 text-terracotta-500" />
-                          {book.viewCount.toLocaleString()}
+                          {(book.viewCount || 0).toLocaleString()}
                         </span>
                       </div>
 
@@ -200,13 +201,22 @@ const TopTenPage = () => {
                           Buy ₹{book.price} via GPay
                         </button>
                       ) : (
-                        <Link
-                          to={`/read/${book._id}`}
-                          className="flex w-full items-center justify-center gap-2 rounded-full bg-ink-900 py-2.5 text-xs font-semibold text-white hover:bg-terracotta-500 transition-colors"
-                        >
-                          <BookOpen className="h-3.5 w-3.5" />
-                          Open {book.pageCount || 10}-Page Reader
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            to={`/read/${book._id}`}
+                            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-ink-900 py-2.5 text-xs font-semibold text-white hover:bg-terracotta-500 transition-colors"
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            Open {book.pageCount || 10}-Page Reader
+                          </Link>
+                          <DownloadPdfButton
+                            bookId={book._id}
+                            label="PDF"
+                            title="Download book PDF"
+                            onPaymentRequired={setRequestedBook}
+                            className="rounded-full border border-vellum-300 bg-white px-4 py-2.5 text-xs font-semibold text-ink-800 hover:border-terracotta-500 hover:text-terracotta-600"
+                          />
+                        </div>
                       )}
                     </div>
                   </div>
@@ -227,7 +237,7 @@ const TopTenPage = () => {
 
               <div className="divide-y divide-vellum-200">
                 {restBooks.map((book) => {
-                  const barWidth = Math.max(10, Math.round((book.viewCount / maxViews) * 100));
+                  const barWidth = Math.max(10, Math.round(((book.viewCount || 0) / maxViews) * 100));
                   return (
                     <div
                       key={book._id}
@@ -275,7 +285,7 @@ const TopTenPage = () => {
                           <div className="flex items-center justify-between text-xs font-semibold text-ink-700 mb-1">
                             <span className="inline-flex items-center gap-1">
                               <Eye className="h-3.5 w-3.5 text-terracotta-500" />
-                              {book.viewCount.toLocaleString()}
+                              {(book.viewCount || 0).toLocaleString()}
                             </span>
                             <span className="text-[11px] text-ink-500">{book.viewSharePercent}%</span>
                           </div>
@@ -295,12 +305,21 @@ const TopTenPage = () => {
                             Buy ₹{book.price}
                           </button>
                         ) : (
-                          <Link
-                            to={`/read/${book._id}`}
-                            className="shrink-0 rounded-full border border-vellum-300 bg-white px-4 py-1.5 text-xs font-semibold text-ink-900 group-hover:border-ink-900 group-hover:bg-ink-900 group-hover:text-white transition-colors"
-                          >
-                            Read Now
-                          </Link>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <DownloadPdfButton
+                              bookId={book._id}
+                              iconOnly
+                              title="Download book PDF"
+                              onPaymentRequired={setRequestedBook}
+                              className="rounded-full border border-vellum-300 bg-white p-1.5 text-ink-700 hover:border-terracotta-500 hover:text-terracotta-600"
+                            />
+                            <Link
+                              to={`/read/${book._id}`}
+                              className="shrink-0 rounded-full border border-vellum-300 bg-white px-4 py-1.5 text-xs font-semibold text-ink-900 group-hover:border-ink-900 group-hover:bg-ink-900 group-hover:text-white transition-colors"
+                            >
+                              Read Now
+                            </Link>
+                          </div>
                         )}
                       </div>
                     </div>

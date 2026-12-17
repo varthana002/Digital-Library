@@ -4,6 +4,7 @@ import { BookOpen, Bookmark, Heart, MessageSquareQuote, ArrowRight, CheckCircle2
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import BookCover3D from '../components/BookCover3D';
+import DownloadPdfButton from '../components/DownloadPdfButton';
 
 const MyShelfPage = () => {
   const { user, isAuthenticated, loading: authLoading, toggleFavoriteLocal } = useAuth();
@@ -70,10 +71,19 @@ const MyShelfPage = () => {
             </div>
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-terracotta-600">
-                Personal Reading Shelf
+                Logged-In Reader • Personal Shelf
               </span>
               <h1 className="font-display text-3xl font-bold text-ink-900">{user?.name}</h1>
-              <p className="text-sm text-ink-500">{user?.bio || user?.email}</p>
+              <p className="text-sm text-ink-500">
+                {user?.email}
+                {user?.bio ? ` • ${user.bio}` : ''}
+              </p>
+              {user?.lastLoginAt && (
+                <p className="mt-1 text-xs text-ink-400">
+                  Logins: {user.loginCount || 1} • Last active:{' '}
+                  {new Date(user.lastLoginAt).toLocaleString()}
+                </p>
+              )}
             </div>
           </div>
 
@@ -203,7 +213,7 @@ const MyShelfPage = () => {
         <section>
           <h2 className="font-display text-2xl font-bold text-ink-900 flex items-center gap-2 mb-4">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Purchased Editions & GPay Receipts
+            Books Purchased by {user?.name}
           </h2>
 
           {purchasedBooks.length === 0 ? (
@@ -230,14 +240,22 @@ const MyShelfPage = () => {
                       </h3>
                       <p className="text-xs text-ink-500">{book.author}</p>
                     </div>
-                    <div className="mt-4 pt-3 border-t border-vellum-200 flex items-center justify-between">
+                    <div className="mt-4 pt-3 border-t border-vellum-200 flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-ink-600">₹{book.price}</span>
-                      <Link
-                        to={`/read/${book._id}`}
-                        className="rounded-full bg-ink-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-terracotta-500"
-                      >
-                        Read ({book.pageCount || 10}p)
-                      </Link>
+                      <div className="flex items-center gap-1.5">
+                        <DownloadPdfButton
+                          bookId={book._id}
+                          label="PDF"
+                          title="Download book PDF"
+                          className="rounded-full border border-vellum-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink-800 hover:border-terracotta-500 hover:text-terracotta-600"
+                        />
+                        <Link
+                          to={`/read/${book._id}`}
+                          className="rounded-full bg-ink-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-terracotta-500"
+                        >
+                          Read ({book.pageCount || 10}p)
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -253,9 +271,12 @@ const MyShelfPage = () => {
                     {orders.map((ord) => (
                       <div key={ord._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs">
                         <div>
-                          <p className="font-semibold text-ink-900">{ord.book?.title || 'Paid Edition'}</p>
+                          <p className="font-semibold text-ink-900">
+                            {ord.bookTitle || ord.book?.title || 'Paid Edition'}
+                          </p>
                           <p className="text-ink-500">
-                            GPay UPI: {ord.upiId || 'GPay'} • Txn: <code>{ord.gpayTransactionId}</code>
+                            Buyer: <strong className="text-ink-700">{ord.userName || user?.name}</strong> • GPay UPI:{' '}
+                            {ord.upiId || 'GPay'} • Txn: <code>{ord.gpayTransactionId}</code>
                           </p>
                         </div>
                         <div className="text-right">
@@ -307,12 +328,22 @@ const MyShelfPage = () => {
                     >
                       Remove
                     </button>
-                    <Link
-                      to={`/read/${book._id}`}
-                      className="rounded-full bg-ink-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-terracotta-500"
-                    >
-                      Read ({book.pageCount || 10}p)
-                    </Link>
+                    <div className="flex items-center gap-1.5">
+                      {(!book.isPaid || (user?.purchasedBooks || []).includes(book._id)) && (
+                        <DownloadPdfButton
+                          bookId={book._id}
+                          iconOnly
+                          title="Download book PDF"
+                          className="rounded-full border border-vellum-300 bg-white p-1.5 text-ink-700 hover:border-terracotta-500 hover:text-terracotta-600"
+                        />
+                      )}
+                      <Link
+                        to={`/read/${book._id}`}
+                        className="rounded-full bg-ink-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-terracotta-500"
+                      >
+                        Read ({book.pageCount || 10}p)
+                      </Link>
+                    </div>
                   </div>
                 </div>
               ))}

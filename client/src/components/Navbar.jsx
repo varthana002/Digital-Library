@@ -13,6 +13,7 @@ import {
   Sun,
   Moon,
   Gift,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -89,6 +90,12 @@ const Navbar = () => {
               <NavLink to="/my-shelf" className={navLinkClass}>
                 <Bookmark className="h-3.5 w-3.5" />
                 My Shelf
+              </NavLink>
+            )}
+            {isAuthenticated && user?.role === 'admin' && (
+              <NavLink to="/admin" className={navLinkClass}>
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Admin Users
               </NavLink>
             )}
           </nav>
@@ -223,6 +230,11 @@ const Navbar = () => {
             {isAuthenticated && (
               <NavLink to="/my-shelf" onClick={() => setMobileOpen(false)} className={navLinkClass}>
                 <Bookmark className="h-4 w-4" /> My Shelf
+              </NavLink>
+            )}
+            {isAuthenticated && user?.role === 'admin' && (
+              <NavLink to="/admin" onClick={() => setMobileOpen(false)} className={navLinkClass}>
+                <ShieldCheck className="h-4 w-4" /> Admin Users
               </NavLink>
             )}
           </div>

@@ -34,7 +34,7 @@ router.post('/create-order', protect, async (req, res) => {
       return res.status(400).json({ message: 'Valid book ID is required.' });
     }
 
-    const book = await Book.findById(bookId).select('title author price isPaid currency coverTheme pages');
+    const book = await Book.findById(bookId).select('title author category price isPaid currency coverTheme pages');
     if (!book) {
       return res.status(404).json({ message: 'Book not found.' });
     }
@@ -66,7 +66,12 @@ router.post('/create-order', protect, async (req, res) => {
 
     const order = await Order.create({
       user: req.user._id,
+      userName: req.user.name,
+      userEmail: req.user.email,
       book: book._id,
+      bookTitle: book.title,
+      bookAuthor: book.author,
+      bookCategory: book.category,
       orderRef,
       amount: book.price,
       currency: book.currency || 'INR',
@@ -80,6 +85,9 @@ router.post('/create-order', protect, async (req, res) => {
       order: {
         _id: order._id,
         orderRef: order.orderRef,
+        userName: order.userName,
+        userEmail: order.userEmail,
+        bookTitle: order.bookTitle,
         amount: order.amount,
         currency: order.currency,
         merchantUpi: order.merchantUpi,
@@ -130,6 +138,16 @@ router.post('/confirm', protect, async (req, res) => {
       });
     }
 
+    const purchasedBook = await Book.findById(order.book).select('title author category price');
+
+    order.userName = order.userName || req.user.name;
+    order.userEmail = order.userEmail || req.user.email;
+    if (purchasedBook) {
+      order.bookTitle = order.bookTitle || purchasedBook.title;
+      order.bookAuthor = order.bookAuthor || purchasedBook.author;
+      order.bookCategory = order.bookCategory || purchasedBook.category;
+    }
+
     order.upiId = cleanUpi || 'gpay.user@okaxis';
     order.paymentMethod = 'GPay';
     order.gpayTransactionId = `GPAY${Date.now().toString().slice(-8)}${crypto
@@ -140,17 +158,51 @@ router.post('/confirm', protect, async (req, res) => {
     order.paidAt = new Date();
     await order.save();
 
-    const updatedUser = await User.findByIdAndUpdate(
-      req.user._id,
-      { $addToSet: { purchasedBooks: order.book } },
-      { new: true }
-    ).select('purchasedBooks');
+    const userDoc = await User.findById(req.user._id);
+    if (!userDoc.purchasedBooks.some((id) => id.toString() === order.book.toString())) {
+      userDoc.purchasedBooks.push(order.book);
+    }
+    const alreadyRecordedDetail = (userDoc.purchasedBookDetails || []).some(
+      (item) => item.book?.toString() === order.book.toString()
+    );
+    if (!alreadyRecordedDetail) {
+      userDoc.purchasedBookDetails.unshift({
+        book: order.book,
+        title: purchasedBook?.title || order.bookTitle || 'Paid Edition',
+        author: purchasedBook?.author || order.bookAuthor || '',
+        category: purchasedBook?.category || order.bookCategory || '',
+        price: order.amount,
+        orderRef: order.orderRef,
+        purchasedAt: order.paidAt,
+      });
+    }
+    await userDoc.save();
+
+    if (purchasedBook) {
+      await Book.findByIdAndUpdate(order.book, {
+        $inc: { purchaseCount: 1 },
+        $push: {
+          purchasedBy: {
+            user: req.user._id,
+            userName: req.user.name,
+            userEmail: req.user.email,
+            amount: order.amount,
+            purchasedAt: order.paidAt,
+          },
+        },
+      });
+    }
+
+    const updatedUser = userDoc;
 
     res.json({
       message: 'Google Pay payment verified! All pages are now unlocked.',
       order: {
         _id: order._id,
         orderRef: order.orderRef,
+        userName: order.userName,
+        userEmail: order.userEmail,
+        bookTitle: order.bookTitle,
         gpayTransactionId: order.gpayTransactionId,
         amount: order.amount,
         currency: order.currency,

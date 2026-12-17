@@ -144,6 +144,101 @@ router.get('/', async (req, res) => {
   }
 });
 
+const SUPPORTED_TRANSLATION_LANGS = new Set([
+  'en',
+  'ta',
+  'hi',
+  'te',
+  'kn',
+  'ml',
+  'bn',
+  'mr',
+  'gu',
+  'pa',
+  'or',
+  'ur',
+  'as',
+]);
+const translationCache = new Map();
+
+const translateSingleText = async (text, targetLang) => {
+  const clean = String(text || '').trim();
+  if (!clean || targetLang === 'en') return String(text || '');
+
+  const cacheKey = `${targetLang}:${clean}`;
+  if (translationCache.has(cacheKey)) {
+    return translationCache.get(cacheKey);
+  }
+
+  let translated = null;
+
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(
+      targetLang
+    )}&dt=t&q=${encodeURIComponent(clean)}`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (Array.isArray(data?.[0])) {
+        translated = data[0].map((seg) => seg?.[0] || '').join('').trim();
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  if (!translated && clean.length <= 450) {
+    try {
+      const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+        clean
+      )}&langpair=en|${encodeURIComponent(targetLang)}`;
+      const resp = await fetch(mmUrl, { signal: AbortSignal.timeout(8000) });
+      if (resp.ok) {
+        const data = await resp.json();
+        const candidate = data?.responseData?.translatedText;
+        if (candidate && typeof candidate === 'string') {
+          translated = candidate.trim();
+        }
+      }
+    } catch {
+      // Return original if both services fail
+    }
+  }
+
+  const finalResult = translated || clean;
+  if (translationCache.size > 2000) {
+    const firstKey = translationCache.keys().next().value;
+    translationCache.delete(firstKey);
+  }
+  translationCache.set(cacheKey, finalResult);
+  return finalResult;
+};
+
+// POST /api/books/translate — Translate reader page text into Tamil, Hindi, or other Indian languages
+router.post('/translate', async (req, res) => {
+  try {
+    const { targetLang = 'ta', texts = [] } = req.body || {};
+    if (!SUPPORTED_TRANSLATION_LANGS.has(targetLang)) {
+      return res.status(400).json({ message: 'Unsupported target language.' });
+    }
+    if (!Array.isArray(texts) || texts.length === 0 || texts.length > 25) {
+      return res.status(400).json({ message: 'Provide between 1 and 25 text segments to translate.' });
+    }
+
+    if (targetLang === 'en') {
+      return res.json({ targetLang, translations: texts.map((t) => String(t || '')) });
+    }
+
+    const translations = await Promise.all(
+      texts.map((item) => translateSingleText(String(item || '').slice(0, 3000), targetLang))
+    );
+
+    res.json({ targetLang, translations });
+  } catch (error) {
+    res.status(500).json({ message: 'Translation failed. Please try again.' });
+  }
+});
+
 // GET /api/books/:id — Full Book Details + All 10+ Readable Pages
 router.get('/:id', optionalProtect, async (req, res) => {
   try {

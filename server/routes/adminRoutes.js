@@ -6,13 +6,25 @@ const { protect, requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
 
-// GET /api/admin/users — List all users with purchase count, total spent, and books read summary
+const AVATAR_PALETTE = ['#C85A32', '#2D5A4C', '#1D4ED8', '#7C3AED', '#B45309', '#0F766E'];
+
+// GET /api/admin/users — List all non-admin users with login status, books read, and books purchased
 router.get('/users', protect, requireAdmin, async (req, res) => {
   try {
     const [users, paidOrders] = await Promise.all([
-      User.find()
-        .select('name email role bio avatarColor purchasedBooks purchasedBookDetails readingHistory favoriteBooks lastLoginAt loginCount createdAt')
-        .sort({ role: 1, lastLoginAt: -1, createdAt: -1 })
+      User.find({ role: { $ne: 'admin' } })
+        .select(
+          'name email role bio avatarColor purchasedBooks purchasedBookDetails readingHistory favoriteBooks lastLoginAt loginCount createdAt'
+        )
+        .populate({
+          path: 'readingHistory.book',
+          select: 'title author category pages',
+        })
+        .populate({
+          path: 'purchasedBooks',
+          select: 'title price',
+        })
+        .sort({ lastLoginAt: -1, createdAt: -1 })
         .lean(),
       Order.find({ status: 'paid' })
         .select('user book bookTitle amount paidAt')
@@ -39,6 +51,34 @@ router.get('/users', protect, requireAdmin, async (req, res) => {
       );
       const totalSpent = orderSpent || detailSpent;
 
+      const booksRead = (u.readingHistory || [])
+        .map((entry) => {
+          const title = entry.bookTitle || entry.book?.title;
+          if (!title) return null;
+          const totalPages = entry.book?.pages?.length || 10;
+          return {
+            bookId: entry.book?._id || entry.book,
+            title,
+            currentPage: entry.currentPage || 1,
+            totalPages,
+            lastReadAt: entry.lastReadAt,
+          };
+        })
+        .filter(Boolean);
+
+      const booksPurchased =
+        (u.purchasedBookDetails || []).length > 0
+          ? u.purchasedBookDetails.map((d) => ({
+              bookId: d.book,
+              title: d.title,
+              price: d.price || 0,
+            }))
+          : (u.purchasedBooks || []).filter(Boolean).map((b) => ({
+              bookId: b._id,
+              title: b.title,
+              price: b.price || 0,
+            }));
+
       return {
         _id: u._id,
         name: u.name,
@@ -47,26 +87,88 @@ router.get('/users', protect, requireAdmin, async (req, res) => {
         bio: u.bio,
         avatarColor: u.avatarColor,
         lastLoginAt: u.lastLoginAt,
-        loginCount: u.loginCount || 1,
+        loginCount: u.loginCount ?? 1,
+        hasLoggedIn: (u.loginCount ?? 1) > 0 && Boolean(u.lastLoginAt),
         createdAt: u.createdAt,
         purchasedCount,
         totalSpent,
-        booksReadCount: (u.readingHistory || []).length,
+        booksReadCount: booksRead.length,
         favoritesCount: (u.favoriteBooks || []).length,
+        booksRead,
+        booksPurchased,
       };
     });
 
-    const readerUsers = formattedUsers.filter((u) => u.role !== 'admin');
     const summary = {
-      totalUsers: readerUsers.length,
-      totalPurchases: readerUsers.reduce((sum, u) => sum + u.purchasedCount, 0),
-      totalRevenue: readerUsers.reduce((sum, u) => sum + u.totalSpent, 0),
-      totalBooksRead: readerUsers.reduce((sum, u) => sum + u.booksReadCount, 0),
+      totalUsers: formattedUsers.length,
+      totalPurchases: formattedUsers.reduce((sum, u) => sum + u.purchasedCount, 0),
+      totalRevenue: formattedUsers.reduce((sum, u) => sum + u.totalSpent, 0),
+      totalBooksRead: formattedUsers.reduce((sum, u) => sum + u.booksReadCount, 0),
     };
 
     res.json({ users: formattedUsers, summary });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load users list.' });
+  }
+});
+
+// POST /api/admin/users — Create a new reader account from Admin Dashboard
+router.post('/users', protect, requireAdmin, async (req, res) => {
+  try {
+    const { name, email, password, bio } = req.body || {};
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: 'Name, email, and password are required.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      return res.status(409).json({ message: 'A user with this email already exists.' });
+    }
+
+    const avatarColor = AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)];
+    const created = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
+      role: 'reader',
+      bio: bio?.trim() || undefined,
+      avatarColor,
+      loginCount: 0,
+      lastLoginAt: null,
+    });
+
+    res.status(201).json({
+      message: `Created reader account for ${created.name}.`,
+      user: {
+        _id: created._id,
+        name: created.name,
+        email: created.email,
+        role: created.role,
+        bio: created.bio,
+        avatarColor: created.avatarColor,
+        lastLoginAt: created.lastLoginAt,
+        loginCount: created.loginCount,
+        hasLoggedIn: false,
+        createdAt: created.createdAt,
+        purchasedCount: 0,
+        totalSpent: 0,
+        booksReadCount: 0,
+        favoritesCount: 0,
+        booksRead: [],
+        booksPurchased: [],
+      },
+    });
+  } catch (error) {
+    if (error.name === 'ValidationError') {
+      const firstErr = Object.values(error.errors)[0]?.message || 'Validation failed';
+      return res.status(400).json({ message: firstErr });
+    }
+    res.status(500).json({ message: 'Failed to create user.' });
   }
 });
 
@@ -159,20 +261,20 @@ router.get('/users/:id', protect, requireAdmin, async (req, res) => {
       purchasedBooks.reduce((sum, b) => sum + (b.price || 0), 0);
 
     const readingHistory = (user.readingHistory || [])
-      .filter((entry) => entry.book)
+      .filter((entry) => entry.book || entry.bookTitle)
       .sort((a, b) => new Date(b.lastReadAt) - new Date(a.lastReadAt))
       .map((entry) => {
-        const totalPages = entry.book.pages ? entry.book.pages.length : 10;
+        const totalPages = entry.book?.pages ? entry.book.pages.length : 10;
         const progressPercent = Math.min(100, Math.round(((entry.currentPage || 1) / totalPages) * 100));
         return {
           book: {
-            _id: entry.book._id,
-            title: entry.book.title,
-            author: entry.book.author,
-            category: entry.book.category,
-            coverTheme: entry.book.coverTheme,
-            isPaid: Boolean(entry.book.isPaid),
-            price: entry.book.price || 0,
+            _id: entry.book?._id || entry.book,
+            title: entry.book?.title || entry.bookTitle,
+            author: entry.book?.author || entry.bookAuthor || '',
+            category: entry.book?.category || entry.bookCategory || '',
+            coverTheme: entry.book?.coverTheme,
+            isPaid: Boolean(entry.book?.isPaid),
+            price: entry.book?.price || 0,
             pageCount: totalPages,
           },
           currentPage: entry.currentPage || 1,
@@ -204,7 +306,7 @@ router.get('/users/:id', protect, requireAdmin, async (req, res) => {
         bio: user.bio,
         avatarColor: user.avatarColor,
         lastLoginAt: user.lastLoginAt,
-        loginCount: user.loginCount || 1,
+        loginCount: user.loginCount ?? 1,
         createdAt: user.createdAt,
       },
       stats: {

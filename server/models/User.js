@@ -17,6 +17,21 @@ const readingEntrySchema = new mongoose.Schema(
       ref: 'Book',
       required: true,
     },
+    bookTitle: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    bookAuthor: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    bookCategory: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     currentPage: {
       type: Number,
       default: 1,

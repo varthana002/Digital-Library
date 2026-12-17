@@ -128,7 +128,7 @@ router.put('/progress/:bookId', protect, async (req, res) => {
       return res.status(400).json({ message: 'Invalid book ID.' });
     }
 
-    const book = await Book.findById(bookId).select('pages');
+    const book = await Book.findById(bookId).select('title author category pages');
     if (!book) {
       return res.status(404).json({ message: 'Book not found.' });
     }
@@ -140,6 +140,9 @@ router.put('/progress/:bookId', protect, async (req, res) => {
     if (!entry) {
       user.readingHistory.push({
         book: bookId,
+        bookTitle: book.title,
+        bookAuthor: book.author,
+        bookCategory: book.category,
         currentPage: 1,
         totalPagesRead: 1,
         bookmarks: [],
@@ -147,6 +150,10 @@ router.put('/progress/:bookId', protect, async (req, res) => {
         lastReadAt: new Date(),
       });
       entry = user.readingHistory[user.readingHistory.length - 1];
+    } else {
+      entry.bookTitle = entry.bookTitle || book.title;
+      entry.bookAuthor = entry.bookAuthor || book.author;
+      entry.bookCategory = entry.bookCategory || book.category;
     }
 
     if (typeof currentPage === 'number' && currentPage >= 1 && currentPage <= maxPages) {

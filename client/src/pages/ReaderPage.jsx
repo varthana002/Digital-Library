@@ -20,12 +20,30 @@ import {
   CheckCircle2,
   Sun,
   Moon,
+  Languages,
+  Loader2,
 } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import BookRequestPayModal from '../components/BookRequestPayModal';
 import DownloadPdfButton from '../components/DownloadPdfButton';
+
+const INDIAN_LANGUAGES = [
+  { code: 'en', label: 'English (Original)' },
+  { code: 'ta', label: 'தமிழ் (Tamil)' },
+  { code: 'hi', label: 'हिन्दी (Hindi)' },
+  { code: 'te', label: 'తెలుగు (Telugu)' },
+  { code: 'kn', label: 'ಕನ್ನಡ (Kannada)' },
+  { code: 'ml', label: 'മലയാളം (Malayalam)' },
+  { code: 'bn', label: 'বাংলা (Bengali)' },
+  { code: 'mr', label: 'मराठी (Marathi)' },
+  { code: 'gu', label: 'ગુજરાતી (Gujarati)' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ (Punjabi)' },
+  { code: 'or', label: 'ଓଡ଼ିଆ (Odia)' },
+  { code: 'ur', label: 'اردو (Urdu)' },
+  { code: 'as', label: 'অসমীয়া (Assamese)' },
+];
 
 const READER_THEMES = {
   ivory: {
@@ -97,6 +115,12 @@ const ReaderPage = () => {
   const [noteInput, setNoteInput] = useState('');
   const [noteSavedToast, setNoteSavedToast] = useState(false);
 
+  // Indian languages translation state
+  const [targetLang, setTargetLang] = useState('en');
+  const [translatedCache, setTranslatedCache] = useState({});
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState('');
+
   const viewRecordedRef = useRef(null);
 
   // Load book + reader state
@@ -119,6 +143,9 @@ const ReaderPage = () => {
           ? urlPage
           : data.readerState?.currentPage || 1;
       setCurrentPage(initialPage);
+      if (localStorage.getItem('vellum_token') && data.book?._id) {
+        api.put(`/library/progress/${data.book._id}`, { currentPage: initialPage }).catch(() => {});
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to open this book.');
     } finally {
@@ -127,8 +154,83 @@ const ReaderPage = () => {
   }, [id]);
 
   useEffect(() => {
+    setTranslatedCache({});
+    setTargetLang('en');
+    setTranslateError('');
     fetchBook();
   }, [fetchBook]);
+
+  // Translate currently visible unlocked page(s) when an Indian language is selected
+  useEffect(() => {
+    if (!book?.pages || targetLang === 'en') {
+      setTranslating(false);
+      setTranslateError('');
+      return;
+    }
+
+    const visiblePages = [
+      book.pages[currentPage - 1],
+      spreadMode === 'double' && currentPage < book.pages.length ? book.pages[currentPage] : null,
+    ].filter((p) => p && !p.locked);
+
+    const missingPages = visiblePages.filter(
+      (p) => !translatedCache[`${targetLang}:${p.pageNumber}`]
+    );
+    if (missingPages.length === 0) return;
+
+    let cancelled = false;
+    const runTranslation = async () => {
+      setTranslating(true);
+      setTranslateError('');
+      try {
+        const results = await Promise.all(
+          missingPages.map(async (page) => {
+            const paraCount = Array.isArray(page.content) ? page.content.length : 0;
+            const texts = [
+              page.chapterTitle || '',
+              page.heading || '',
+              ...(page.content || []),
+              page.quote || '',
+            ];
+            const { data } = await api.post('/books/translate', { targetLang, texts });
+            const t = data.translations || texts;
+            return {
+              key: `${targetLang}:${page.pageNumber}`,
+              value: {
+                chapterTitle: t[0] || page.chapterTitle,
+                heading: t[1] || page.heading,
+                content: t.slice(2, 2 + paraCount),
+                quote: page.quote ? t[2 + paraCount] || page.quote : '',
+              },
+            };
+          })
+        );
+
+        if (!cancelled) {
+          setTranslatedCache((prev) => {
+            const next = { ...prev };
+            results.forEach((item) => {
+              next[item.key] = item.value;
+            });
+            return next;
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setTranslateError(
+            err.response?.data?.message || 'Unable to translate right now. Showing original text.'
+          );
+        }
+      } finally {
+        if (!cancelled) setTranslating(false);
+      }
+    };
+
+    runTranslation();
+    return () => {
+      cancelled = true;
+    };
+  }, [book, currentPage, spreadMode, targetLang, translatedCache]);
 
   // Increment MongoDB viewCount once per opened book (powers Top 10 leaderboard!)
   useEffect(() => {
@@ -360,6 +462,13 @@ const ReaderPage = () => {
       );
     }
 
+    const translated =
+      targetLang !== 'en' ? translatedCache[`${targetLang}:${pageData.pageNumber}`] : null;
+    const displayChapter = translated?.chapterTitle || pageData.chapterTitle;
+    const displayHeading = translated?.heading || pageData.heading;
+    const displayContent = translated?.content?.length ? translated.content : pageData.content;
+    const displayQuote = translated ? translated.quote : pageData.quote;
+
     return (
       <article
         key={pageData.pageNumber}
@@ -367,7 +476,7 @@ const ReaderPage = () => {
       >
         <div>
           <div className={`flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.16em] pb-4 mb-6 border-b border-current/10 ${theme.muted}`}>
-            <span className="truncate max-w-[70%]">{pageData.chapterTitle}</span>
+            <span className="truncate max-w-[70%]">{displayChapter}</span>
             <span>
               Page {pageData.pageNumber} of {totalPages}
               {sideLabel ? ` • ${sideLabel}` : ''}
@@ -379,7 +488,7 @@ const ReaderPage = () => {
               fontSize >= 20 ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
             }`}
           >
-            {pageData.heading}
+            {displayHeading}
           </h2>
 
           <div
@@ -388,11 +497,11 @@ const ReaderPage = () => {
             }`}
             style={{ fontSize: `${fontSize}px` }}
           >
-            {pageData.content.map((paragraph, idx) => (
+            {displayContent.map((paragraph, idx) => (
               <p
                 key={idx}
                 className={
-                  idx === 0
+                  idx === 0 && targetLang === 'en'
                     ? 'first-letter:float-left first-letter:mr-2.5 first-letter:font-display first-letter:text-4xl first-letter:font-bold first-letter:leading-none first-letter:text-terracotta-500'
                     : ''
                 }
@@ -402,9 +511,9 @@ const ReaderPage = () => {
             ))}
           </div>
 
-          {pageData.quote && (
+          {displayQuote && (
             <blockquote className="mt-7 border-l-4 border-terracotta-500 pl-4 py-1 italic font-serif text-base opacity-90">
-              “{pageData.quote}”
+              “{displayQuote}”
             </blockquote>
           )}
         </div>
@@ -467,6 +576,26 @@ const ReaderPage = () => {
                 <CheckCircle2 className="h-3 w-3" /> Owned
               </span>
             )}
+            <div className="inline-flex items-center gap-1 rounded-full border border-current/20 px-2.5 py-1 text-xs font-semibold">
+              {translating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-terracotta-500 shrink-0" />
+              ) : (
+                <Languages className="h-3.5 w-3.5 text-terracotta-500 shrink-0" />
+              )}
+              <select
+                value={targetLang}
+                onChange={(e) => setTargetLang(e.target.value)}
+                aria-label="Translate book language"
+                title="Translate book into Indian languages"
+                className="bg-transparent text-xs font-semibold focus:outline-none cursor-pointer max-w-[120px] sm:max-w-none"
+              >
+                {INDIAN_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} className="text-slate-900 bg-white">
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <DownloadPdfButton
               book={hasAccess ? book : null}
               bookId={book._id}
@@ -583,6 +712,41 @@ const ReaderPage = () => {
       {/* Main Reading Stage + Optional Side Drawer */}
       <div className="relative flex-1 flex">
         <main className="flex-1 mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 flex flex-col justify-center">
+          {(targetLang !== 'en' || translateError) && (
+            <div className="mb-4 mx-auto w-full max-w-3xl flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-terracotta-500/30 bg-terracotta-500/10 px-4 py-2 text-xs">
+              <div className="flex items-center gap-2 font-semibold">
+                {translating ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-terracotta-500" />
+                    <span>
+                      Translating page into{' '}
+                      {INDIAN_LANGUAGES.find((l) => l.code === targetLang)?.label}...
+                    </span>
+                  </>
+                ) : translateError ? (
+                  <span className="text-red-600">{translateError}</span>
+                ) : (
+                  <>
+                    <Languages className="h-3.5 w-3.5 text-terracotta-500" />
+                    <span>
+                      Reading in{' '}
+                      {INDIAN_LANGUAGES.find((l) => l.code === targetLang)?.label}
+                    </span>
+                  </>
+                )}
+              </div>
+              {targetLang !== 'en' && (
+                <button
+                  type="button"
+                  onClick={() => setTargetLang('en')}
+                  className="rounded-full bg-white/80 px-3 py-0.5 text-[11px] font-bold text-ink-900 hover:bg-white transition-colors"
+                >
+                  Original English
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Pages Canvas */}
           <div
             className={`grid gap-6 ${

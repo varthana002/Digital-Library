@@ -100,6 +100,9 @@ const seedIfEmpty = async ({ forceReset = false } = {}) => {
         readingHistory: [
           {
             book: books[0]._id,
+            bookTitle: books[0].title,
+            bookAuthor: books[0].author,
+            bookCategory: books[0].category,
             currentPage: 4,
             totalPagesRead: 4,
             bookmarks: [2, 4],
@@ -113,6 +116,9 @@ const seedIfEmpty = async ({ forceReset = false } = {}) => {
           },
           {
             book: books[1]._id,
+            bookTitle: books[1].title,
+            bookAuthor: books[1].author,
+            bookCategory: books[1].category,
             currentPage: 3,
             totalPagesRead: 3,
             bookmarks: [3],
@@ -156,6 +162,9 @@ const seedIfEmpty = async ({ forceReset = false } = {}) => {
         })),
         readingHistory: readTargets.map((b, idx) => ({
           book: b._id,
+          bookTitle: b.title,
+          bookAuthor: b.author,
+          bookCategory: b.category,
           currentPage: idx === 0 ? 7 : idx === 1 ? 4 : 10,
           totalPagesRead: idx === 0 ? 7 : idx === 1 ? 4 : 10,
           bookmarks: idx === 0 ? [3, 7] : [2],

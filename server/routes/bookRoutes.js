@@ -239,22 +239,43 @@ router.post('/translate', async (req, res) => {
   }
 });
 
-// GET /api/books/tts — Stream speech audio (MP3) for any supported language as Voice Reader fallback
+const odiaToDevanagari = (input = '') =>
+  String(input).replace(/[\u0B00-\u0B7F]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code === 0x0b5f) return '\u092F';
+    if (code === 0x0b71) return '\u0935';
+    if (code >= 0x0b01 && code <= 0x0b63) return String.fromCharCode(code - 0x0200);
+    return ch;
+  });
+
+const resolveTtsPayload = (lang, rawText) => {
+  const clean = String(rawText || '').trim().slice(0, 180);
+  if (lang === 'as') {
+    return { ttsLang: 'bn', ttsText: clean };
+  }
+  if (lang === 'or') {
+    return { ttsLang: 'hi', ttsText: odiaToDevanagari(clean) };
+  }
+  return { ttsLang: lang, ttsText: clean };
+};
+
+// GET /api/books/tts — Stream speech audio (MP3) for all supported languages
 router.get('/tts', async (req, res) => {
   try {
     const lang = String(req.query.lang || 'en').trim();
-    const text = String(req.query.text || '').trim().slice(0, 200);
+    const rawText = String(req.query.text || '').trim();
 
     if (!SUPPORTED_TRANSLATION_LANGS.has(lang)) {
       return res.status(400).json({ message: 'Unsupported voice language.' });
     }
-    if (!text) {
+    if (!rawText) {
       return res.status(400).json({ message: 'Text query is required.' });
     }
 
+    const { ttsLang, ttsText } = resolveTtsPayload(lang, rawText);
     const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(
-      lang
-    )}&client=tw-ob&q=${encodeURIComponent(text)}`;
+      ttsLang
+    )}&client=tw-ob&q=${encodeURIComponent(ttsText)}`;
     const upstream = await fetch(ttsUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0',

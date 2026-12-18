@@ -16,11 +16,11 @@ const BCP47_LOCALE_MAP = {
   as: 'as-IN',
 };
 
-const splitIntoSpeechChunks = (text, maxLength = 175) => {
+const splitIntoSpeechChunks = (text, maxLength = 120) => {
   const normalized = String(text || '').replace(/\s+/g, ' ').trim();
   if (!normalized) return [];
 
-  const sentences = normalized.split(/(?<=[.!?।\n])\s+/);
+  const sentences = normalized.split(/(?<=[.!?।॥\n])\s+/);
   const chunks = [];
   let current = '';
 
@@ -28,6 +28,16 @@ const splitIntoSpeechChunks = (text, maxLength = 175) => {
     const words = piece.split(' ');
     let buf = '';
     words.forEach((word) => {
+      if (word.length > maxLength) {
+        if (buf) {
+          chunks.push(buf);
+          buf = '';
+        }
+        for (let i = 0; i < word.length; i += maxLength) {
+          chunks.push(word.slice(i, i + maxLength));
+        }
+        return;
+      }
       const next = buf ? `${buf} ${word}` : word;
       if (next.length > maxLength && buf) {
         chunks.push(buf);
@@ -58,7 +68,7 @@ const splitIntoSpeechChunks = (text, maxLength = 175) => {
   return chunks;
 };
 
-const findMatchingSystemVoice = (langCode) => {
+const findLocalSystemVoice = (langCode) => {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices() || [];
   if (!voices.length) return null;
@@ -66,16 +76,19 @@ const findMatchingSystemVoice = (langCode) => {
   const targetLocale = (BCP47_LOCALE_MAP[langCode] || langCode).toLowerCase();
   const shortCode = langCode.toLowerCase();
 
+  // Only trust true local OS voices here; remote browser voices often stall or stay silent
+  const localVoices = voices.filter((v) => v.localService === true);
   return (
-    voices.find((v) => v.lang?.toLowerCase() === targetLocale) ||
-    voices.find((v) => v.lang?.toLowerCase().startsWith(`${shortCode}-`)) ||
-    voices.find((v) => v.lang?.toLowerCase() === shortCode) ||
+    localVoices.find((v) => v.lang?.toLowerCase() === targetLocale) ||
+    localVoices.find((v) => v.lang?.toLowerCase().startsWith(`${shortCode}-`)) ||
+    localVoices.find((v) => v.lang?.toLowerCase() === shortCode) ||
     null
   );
 };
 
 export const createVoiceReaderController = () => {
   let activeAudio = null;
+  let activeObjectUrl = null;
   let stopped = true;
   let paused = false;
   let mode = null; // 'speech' | 'audio'
@@ -84,6 +97,13 @@ export const createVoiceReaderController = () => {
   let onErrorCb = () => {};
 
   const notify = (state) => onStateChangeCb(state);
+
+  const revokeUrl = () => {
+    if (activeObjectUrl) {
+      URL.revokeObjectURL(activeObjectUrl);
+      activeObjectUrl = null;
+    }
+  };
 
   const stop = () => {
     stopped = true;
@@ -95,9 +115,11 @@ export const createVoiceReaderController = () => {
       activeAudio.onended = null;
       activeAudio.onerror = null;
       activeAudio.pause();
-      activeAudio.src = '';
+      activeAudio.removeAttribute('src');
+      activeAudio.load();
       activeAudio = null;
     }
+    revokeUrl();
     mode = null;
     notify('idle');
   };
@@ -131,24 +153,49 @@ export const createVoiceReaderController = () => {
     }
   };
 
-  const playAudioChunks = async (chunks, langCode) => {
+  const fetchAudioBlobUrl = async (chunk, langCode) => {
+    const response = await api.get('/books/tts', {
+      params: { lang: langCode, text: chunk },
+      responseType: 'blob',
+      timeout: 15000,
+    });
+    return URL.createObjectURL(response.data);
+  };
+
+  const playAudioChunks = async (chunks, langCode, sharedAudio) => {
     mode = 'audio';
-    const baseURL = (api.defaults.baseURL || '/api').replace(/\/+$/, '');
+    activeAudio = sharedAudio || new Audio();
+    let nextPromise = fetchAudioBlobUrl(chunks[0], langCode);
 
     for (let i = 0; i < chunks.length; i += 1) {
       if (stopped) return;
-      const chunk = chunks[i];
-      const url = `${baseURL}/books/tts?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(chunk)}`;
+
+      const blobUrl = await nextPromise;
+      if (stopped) {
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        return;
+      }
+
+      if (i + 1 < chunks.length) {
+        nextPromise = fetchAudioBlobUrl(chunks[i + 1], langCode).catch(() => null);
+      } else {
+        nextPromise = null;
+      }
+
+      if (!blobUrl) continue;
+
+      revokeUrl();
+      activeObjectUrl = blobUrl;
 
       await new Promise((resolve, reject) => {
         if (stopped) return resolve();
-        const audio = new Audio(url);
-        audio.playbackRate = currentRate;
-        activeAudio = audio;
+        activeAudio.src = blobUrl;
+        activeAudio.playbackRate = currentRate;
 
-        audio.onended = () => resolve();
-        audio.onerror = () => reject(new Error('Audio stream error'));
-        audio
+        activeAudio.onended = () => resolve();
+        activeAudio.onerror = () => reject(new Error('Audio playback failed'));
+
+        activeAudio
           .play()
           .then(() => {
             if (!stopped && !paused) notify('playing');
@@ -162,7 +209,7 @@ export const createVoiceReaderController = () => {
     }
   };
 
-  const playSpeechChunks = (chunks, langCode, voice) => {
+  const playSpeechChunks = (chunks, langCode, voice, onSpeechFailure) => {
     mode = 'speech';
     const synth = window.speechSynthesis;
     synth.cancel();
@@ -184,9 +231,11 @@ export const createVoiceReaderController = () => {
         speakNext();
       };
       utterance.onerror = () => {
-        if (!stopped) {
+        if (!stopped && onSpeechFailure) {
+          onSpeechFailure();
+        } else if (!stopped) {
           stop();
-          onErrorCb('Browser voice playback failed.');
+          onErrorCb('Voice playback failed.');
         }
       };
 
@@ -203,7 +252,7 @@ export const createVoiceReaderController = () => {
     onErrorCb = onError || (() => {});
     currentRate = rate;
 
-    const chunks = splitIntoSpeechChunks(text, 175);
+    const chunks = splitIntoSpeechChunks(text, 120);
     if (chunks.length === 0) {
       onErrorCb('No readable text on this page.');
       return;
@@ -213,22 +262,32 @@ export const createVoiceReaderController = () => {
     paused = false;
     notify('loading');
 
-    const systemVoice = findMatchingSystemVoice(lang);
-    if (systemVoice && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      playSpeechChunks(chunks, lang, systemVoice);
+    // Create and unlock audio element synchronously inside the user click gesture
+    const sharedAudio = typeof Audio !== 'undefined' ? new Audio() : null;
+    if (sharedAudio) {
+      sharedAudio.src =
+        'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      sharedAudio.play().catch(() => {});
+    }
+
+    const startAudioFallback = async () => {
+      try {
+        await playAudioChunks(chunks, lang, sharedAudio);
+      } catch {
+        if (!stopped) {
+          stop();
+          onErrorCb('Voice reader is unavailable for this language right now.');
+        }
+      }
+    };
+
+    const localVoice = findLocalSystemVoice(lang);
+    if (localVoice && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      playSpeechChunks(chunks, lang, localVoice, startAudioFallback);
       return;
     }
 
-    try {
-      await playAudioChunks(chunks, lang);
-    } catch {
-      if (!stopped && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        playSpeechChunks(chunks, lang, null);
-      } else if (!stopped) {
-        stop();
-        onErrorCb('Voice reader is unavailable for this text right now.');
-      }
-    }
+    await startAudioFallback();
   };
 
   return {

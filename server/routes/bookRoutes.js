@@ -239,6 +239,42 @@ router.post('/translate', async (req, res) => {
   }
 });
 
+// GET /api/books/tts — Stream speech audio (MP3) for any supported language as Voice Reader fallback
+router.get('/tts', async (req, res) => {
+  try {
+    const lang = String(req.query.lang || 'en').trim();
+    const text = String(req.query.text || '').trim().slice(0, 200);
+
+    if (!SUPPORTED_TRANSLATION_LANGS.has(lang)) {
+      return res.status(400).json({ message: 'Unsupported voice language.' });
+    }
+    if (!text) {
+      return res.status(400).json({ message: 'Text query is required.' });
+    }
+
+    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(
+      lang
+    )}&client=tw-ob&q=${encodeURIComponent(text)}`;
+    const upstream = await fetch(ttsUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0',
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!upstream.ok) {
+      return res.status(502).json({ message: 'Voice service unavailable right now.' });
+    }
+
+    const audioBuffer = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(audioBuffer);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to generate voice audio.' });
+  }
+});
+
 // GET /api/books/:id — Full Book Details + All 10+ Readable Pages
 router.get('/:id', optionalProtect, async (req, res) => {
   try {

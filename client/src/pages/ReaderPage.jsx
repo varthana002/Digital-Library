@@ -22,12 +22,17 @@ import {
   Moon,
   Languages,
   Loader2,
+  Volume2,
+  VolumeX,
+  Pause,
+  Play,
 } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import BookRequestPayModal from '../components/BookRequestPayModal';
 import DownloadPdfButton from '../components/DownloadPdfButton';
+import { createVoiceReaderController } from '../utils/voiceReader';
 
 const INDIAN_LANGUAGES = [
   { code: 'en', label: 'English (Original)' },
@@ -120,6 +125,12 @@ const ReaderPage = () => {
   const [translatedCache, setTranslatedCache] = useState({});
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState('');
+
+  // Multilingual Voice Reader state
+  const [voiceState, setVoiceState] = useState('idle'); // 'idle' | 'loading' | 'playing' | 'paused'
+  const [voiceRate, setVoiceRate] = useState(1);
+  const [voiceError, setVoiceError] = useState('');
+  const voiceRef = useRef(null);
 
   const viewRecordedRef = useRef(null);
 
@@ -354,6 +365,89 @@ const ReaderPage = () => {
           p.heading,
       }));
   }, [book?.pages, inBookQuery]);
+
+  useEffect(() => {
+    voiceRef.current?.stop();
+  }, [currentPage, targetLang, book?._id]);
+
+  useEffect(() => {
+    return () => {
+      voiceRef.current?.stop();
+    };
+  }, []);
+
+  const translatedPagesForLang = useMemo(() => {
+    if (targetLang === 'en') return {};
+    const prefix = `${targetLang}:`;
+    const map = {};
+    Object.entries(translatedCache).forEach(([key, val]) => {
+      if (key.startsWith(prefix)) {
+        const pageNum = Number(key.slice(prefix.length));
+        if (pageNum) map[pageNum] = val;
+      }
+    });
+    return map;
+  }, [translatedCache, targetLang]);
+
+  const getSpeakableText = useCallback(() => {
+    if (!book?.pages) return '';
+    const visible = [
+      book.pages[currentPage - 1],
+      spreadMode === 'double' && currentPage < book.pages.length ? book.pages[currentPage] : null,
+    ].filter((p) => p && !p.locked);
+
+    return visible
+      .map((page) => {
+        const t = targetLang !== 'en' ? translatedCache[`${targetLang}:${page.pageNumber}`] : null;
+        const heading = t?.heading || page.heading || '';
+        const paragraphs = t?.content?.length ? t.content : page.content || [];
+        const quote = t ? t.quote : page.quote || '';
+        return [heading, ...paragraphs, quote].filter(Boolean).join('. ');
+      })
+      .filter(Boolean)
+      .join('. ');
+  }, [book?.pages, currentPage, spreadMode, targetLang, translatedCache]);
+
+  const handleToggleVoice = () => {
+    if (!voiceRef.current) {
+      voiceRef.current = createVoiceReaderController();
+    }
+    setVoiceError('');
+
+    if (voiceState === 'playing') {
+      voiceRef.current.pause();
+      return;
+    }
+    if (voiceState === 'paused') {
+      voiceRef.current.resume();
+      return;
+    }
+
+    const textToRead = getSpeakableText();
+    if (!textToRead) {
+      setVoiceError('Open an unlocked page to use the Voice Reader.');
+      return;
+    }
+
+    voiceRef.current.speak({
+      text: textToRead,
+      lang: targetLang,
+      rate: voiceRate,
+      onStateChange: setVoiceState,
+      onError: (msg) => setVoiceError(msg),
+    });
+  };
+
+  const handleStopVoice = () => {
+    voiceRef.current?.stop();
+    setVoiceState('idle');
+    setVoiceError('');
+  };
+
+  const handleVoiceRateChange = (nextRate) => {
+    setVoiceRate(nextRate);
+    voiceRef.current?.setRate(nextRate);
+  };
 
   const theme = READER_THEMES[themeKey];
 
@@ -596,13 +690,47 @@ const ReaderPage = () => {
                 ))}
               </select>
             </div>
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              disabled={translating}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                voiceState === 'playing' || voiceState === 'paused' || voiceState === 'loading'
+                  ? 'bg-sage-600 text-white shadow-sm'
+                  : 'hover:bg-black/10'
+              }`}
+              title={`Read page aloud in ${
+                INDIAN_LANGUAGES.find((l) => l.code === targetLang)?.label || 'English'
+              }`}
+            >
+              {voiceState === 'loading' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : voiceState === 'playing' ? (
+                <Pause className="h-4 w-4" />
+              ) : voiceState === 'paused' ? (
+                <Play className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-sage-600" />
+              )}
+              <span className="hidden md:inline">
+                {voiceState === 'playing'
+                  ? 'Pause'
+                  : voiceState === 'paused'
+                  ? 'Resume'
+                  : 'Listen'}
+              </span>
+            </button>
             <DownloadPdfButton
               book={hasAccess ? book : null}
               bookId={book._id}
-              label="PDF"
+              targetLang={targetLang}
+              translatedPages={translatedPagesForLang}
+              label={targetLang === 'en' ? 'PDF' : `PDF (${targetLang.toUpperCase()})`}
               title={
                 hasAccess
-                  ? 'Download full book as PDF'
+                  ? `Download full book PDF in ${
+                      INDIAN_LANGUAGES.find((l) => l.code === targetLang)?.label || 'English'
+                    }`
                   : `Unlock ₹${book.price} via GPay to download PDF`
               }
               onPaymentRequired={() => {
@@ -744,6 +872,63 @@ const ReaderPage = () => {
                   Original English
                 </button>
               )}
+            </div>
+          )}
+
+          {(voiceState !== 'idle' || voiceError) && (
+            <div className="mb-4 mx-auto w-full max-w-3xl flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sage-600/30 bg-sage-600/10 px-4 py-2 text-xs">
+              <div className="flex items-center gap-2 font-semibold">
+                {voiceState === 'loading' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-sage-600" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5 text-sage-600" />
+                )}
+                {voiceError ? (
+                  <span className="text-red-600">{voiceError}</span>
+                ) : (
+                  <span>
+                    {voiceState === 'paused'
+                      ? 'Voice Reader paused'
+                      : voiceState === 'loading'
+                      ? 'Preparing voice audio...'
+                      : `Reading aloud in ${
+                          INDIAN_LANGUAGES.find((l) => l.code === targetLang)?.label
+                        }`}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={voiceRate}
+                  onChange={(e) => handleVoiceRateChange(Number(e.target.value))}
+                  aria-label="Voice speed"
+                  className="rounded-full border border-current/20 bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-ink-900 focus:outline-none"
+                >
+                  <option value={0.85}>0.85x</option>
+                  <option value={1}>1.0x</option>
+                  <option value={1.25}>1.25x</option>
+                  <option value={1.5}>1.5x</option>
+                </select>
+                {voiceState !== 'idle' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleToggleVoice}
+                      className="rounded-full bg-sage-600 px-3 py-0.5 text-[11px] font-bold text-white hover:bg-sage-700"
+                    >
+                      {voiceState === 'playing' ? 'Pause' : 'Resume'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStopVoice}
+                      className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-ink-900 hover:bg-white"
+                    >
+                      <VolumeX className="h-3 w-3" /> Stop
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           )}
 

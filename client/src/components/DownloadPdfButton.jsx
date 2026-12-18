@@ -7,6 +7,8 @@ import { downloadBookPdf } from '../utils/downloadBookPdf';
 const DownloadPdfButton = ({
   book = null,
   bookId = null,
+  targetLang = 'en',
+  translatedPages = {},
   label = 'PDF',
   title = 'Download full book as PDF',
   className = '',
@@ -31,7 +33,7 @@ const DownloadPdfButton = ({
 
     setDownloading(true);
     try {
-      await downloadBookPdf({ book, bookId });
+      await downloadBookPdf({ book, bookId, targetLang, translatedPages });
     } catch (err) {
       if (err.code === 'AUTH_REQUIRED') {
         navigate('/login', { state: { from: `${location.pathname}${location.search}` } });

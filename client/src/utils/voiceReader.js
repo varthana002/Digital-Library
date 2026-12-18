@@ -1,0 +1,241 @@
+import api from '../api/client';
+
+const BCP47_LOCALE_MAP = {
+  en: 'en-IN',
+  ta: 'ta-IN',
+  hi: 'hi-IN',
+  te: 'te-IN',
+  kn: 'kn-IN',
+  ml: 'ml-IN',
+  bn: 'bn-IN',
+  mr: 'mr-IN',
+  gu: 'gu-IN',
+  pa: 'pa-IN',
+  or: 'or-IN',
+  ur: 'ur-IN',
+  as: 'as-IN',
+};
+
+const splitIntoSpeechChunks = (text, maxLength = 175) => {
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+
+  const sentences = normalized.split(/(?<=[.!?।\n])\s+/);
+  const chunks = [];
+  let current = '';
+
+  const pushWrapped = (piece) => {
+    const words = piece.split(' ');
+    let buf = '';
+    words.forEach((word) => {
+      const next = buf ? `${buf} ${word}` : word;
+      if (next.length > maxLength && buf) {
+        chunks.push(buf);
+        buf = word;
+      } else {
+        buf = next;
+      }
+    });
+    if (buf) chunks.push(buf);
+  };
+
+  sentences.forEach((sentence) => {
+    const candidate = current ? `${current} ${sentence}` : sentence;
+    if (candidate.length <= maxLength) {
+      current = candidate;
+    } else {
+      if (current) chunks.push(current);
+      if (sentence.length > maxLength) {
+        pushWrapped(sentence);
+        current = '';
+      } else {
+        current = sentence;
+      }
+    }
+  });
+
+  if (current) chunks.push(current);
+  return chunks;
+};
+
+const findMatchingSystemVoice = (langCode) => {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+
+  const targetLocale = (BCP47_LOCALE_MAP[langCode] || langCode).toLowerCase();
+  const shortCode = langCode.toLowerCase();
+
+  return (
+    voices.find((v) => v.lang?.toLowerCase() === targetLocale) ||
+    voices.find((v) => v.lang?.toLowerCase().startsWith(`${shortCode}-`)) ||
+    voices.find((v) => v.lang?.toLowerCase() === shortCode) ||
+    null
+  );
+};
+
+export const createVoiceReaderController = () => {
+  let activeAudio = null;
+  let stopped = true;
+  let paused = false;
+  let mode = null; // 'speech' | 'audio'
+  let currentRate = 1;
+  let onStateChangeCb = () => {};
+  let onErrorCb = () => {};
+
+  const notify = (state) => onStateChangeCb(state);
+
+  const stop = () => {
+    stopped = true;
+    paused = false;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (activeAudio) {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
+      activeAudio.pause();
+      activeAudio.src = '';
+      activeAudio = null;
+    }
+    mode = null;
+    notify('idle');
+  };
+
+  const pause = () => {
+    if (stopped || paused) return;
+    paused = true;
+    if (mode === 'speech' && 'speechSynthesis' in window) {
+      window.speechSynthesis.pause();
+    } else if (mode === 'audio' && activeAudio) {
+      activeAudio.pause();
+    }
+    notify('paused');
+  };
+
+  const resume = () => {
+    if (stopped || !paused) return;
+    paused = false;
+    if (mode === 'speech' && 'speechSynthesis' in window) {
+      window.speechSynthesis.resume();
+    } else if (mode === 'audio' && activeAudio) {
+      activeAudio.play().catch(() => {});
+    }
+    notify('playing');
+  };
+
+  const setRate = (rate) => {
+    currentRate = rate;
+    if (mode === 'audio' && activeAudio) {
+      activeAudio.playbackRate = rate;
+    }
+  };
+
+  const playAudioChunks = async (chunks, langCode) => {
+    mode = 'audio';
+    const baseURL = (api.defaults.baseURL || '/api').replace(/\/+$/, '');
+
+    for (let i = 0; i < chunks.length; i += 1) {
+      if (stopped) return;
+      const chunk = chunks[i];
+      const url = `${baseURL}/books/tts?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(chunk)}`;
+
+      await new Promise((resolve, reject) => {
+        if (stopped) return resolve();
+        const audio = new Audio(url);
+        audio.playbackRate = currentRate;
+        activeAudio = audio;
+
+        audio.onended = () => resolve();
+        audio.onerror = () => reject(new Error('Audio stream error'));
+        audio
+          .play()
+          .then(() => {
+            if (!stopped && !paused) notify('playing');
+          })
+          .catch(reject);
+      });
+    }
+
+    if (!stopped) {
+      stop();
+    }
+  };
+
+  const playSpeechChunks = (chunks, langCode, voice) => {
+    mode = 'speech';
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    let index = 0;
+
+    const speakNext = () => {
+      if (stopped || index >= chunks.length) {
+        if (!stopped) stop();
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(chunks[index]);
+      utterance.lang = voice?.lang || BCP47_LOCALE_MAP[langCode] || langCode;
+      if (voice) utterance.voice = voice;
+      utterance.rate = currentRate;
+
+      utterance.onend = () => {
+        index += 1;
+        speakNext();
+      };
+      utterance.onerror = () => {
+        if (!stopped) {
+          stop();
+          onErrorCb('Browser voice playback failed.');
+        }
+      };
+
+      synth.speak(utterance);
+    };
+
+    notify('playing');
+    speakNext();
+  };
+
+  const speak = async ({ text, lang = 'en', rate = 1, onStateChange, onError } = {}) => {
+    stop();
+    onStateChangeCb = onStateChange || (() => {});
+    onErrorCb = onError || (() => {});
+    currentRate = rate;
+
+    const chunks = splitIntoSpeechChunks(text, 175);
+    if (chunks.length === 0) {
+      onErrorCb('No readable text on this page.');
+      return;
+    }
+
+    stopped = false;
+    paused = false;
+    notify('loading');
+
+    const systemVoice = findMatchingSystemVoice(lang);
+    if (systemVoice && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      playSpeechChunks(chunks, lang, systemVoice);
+      return;
+    }
+
+    try {
+      await playAudioChunks(chunks, lang);
+    } catch {
+      if (!stopped && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        playSpeechChunks(chunks, lang, null);
+      } else if (!stopped) {
+        stop();
+        onErrorCb('Voice reader is unavailable for this text right now.');
+      }
+    }
+  };
+
+  return {
+    speak,
+    pause,
+    resume,
+    stop,
+    setRate,
+  };
+};
